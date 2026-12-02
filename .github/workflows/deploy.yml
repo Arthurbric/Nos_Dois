@@ -1,0 +1,59 @@
+# Publica o Combinou no GitHub Pages a cada push na branch main.
+# Antes da 1ª vez: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Opcional: Settings → Secrets and variables → Actions → aba "Variables" →
+#   New repository variable: FIREBASE_URL = endereço do seu Realtime Database.
+name: Publicar no GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Preparar o site
+        env:
+          FIREBASE_URL: ${{ vars.FIREBASE_URL }}
+        run: |
+          # Se o app estiver dentro de uma pasta "combinou/", usa ela como raiz do site
+          if [ -f combinou/index.html ] && [ ! -f index.html ]; then SITE=combinou; else SITE=.; fi
+          echo "SITE=$SITE" >> "$GITHUB_ENV"
+          # Endereço do Firebase vindo da variável do repositório (se existir)
+          if [ -n "$FIREBASE_URL" ]; then
+            printf "window.COMBINOU_CONFIG = {\n  firebaseUrl: '%s',\n};\n" "$FIREBASE_URL" > "$SITE/js/config.js"
+            echo "Sincronização ligada: $FIREBASE_URL"
+          else
+            echo "FIREBASE_URL não definida: usando o que estiver em js/config.js"
+          fi
+          # Nova versão do cache offline a cada deploy
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/" "$SITE/sw.js"
+          touch "$SITE/.nojekyll"
+
+      - name: Configurar o Pages
+        uses: actions/configure-pages@v5
+
+      - name: Empacotar o site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ env.SITE }}
+
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
