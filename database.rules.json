@@ -1,0 +1,12 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "casais": {
+      "$codigo": {
+        ".read": "$codigo.length >= 20",
+        ".write": "$codigo.length >= 20"
+      }
+    }
+  }
+}
