@@ -9,5 +9,5 @@
    repositório, o workflow preenche este arquivo sozinho.
    ========================================================================= */
 window.COMBINOU_CONFIG = {
-  firebaseUrl: '',
+  firebaseUrl: 'https://nosdois-f493e-default-rtdb.firebaseio.com/',
 };
