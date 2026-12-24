@@ -37,7 +37,6 @@
     adminOk: false,
     picanteOk: false,     // confirmação +18 vale até voltar para o início
     guard: false,         // controle do botão "voltar" do celular
-    ignorePop: false,
     celebrated: new Set(),
     adminShowAdult: false,
     cleanups: [],
@@ -53,7 +52,7 @@
 
   function setMe(p) {
     state.me = p || null;
-    if (p) tab.set(KEY.me, p); else tab.del(KEY.me);
+    if (p) { tab.set(KEY.me, p); db.markPresence(p); } else tab.del(KEY.me);
   }
 
   let logoN = 0;
@@ -86,8 +85,8 @@
     state.params = params;
     try {
       if (view === 'home' || view === 'connect') {
-        if (state.guard) { state.guard = false; state.ignorePop = true; history.back(); }
-        else history.replaceState({ view: 'home', params: {} }, '');
+        // não usa history.back(): ele é assíncrono e atropelava quem abria outra categoria logo em seguida
+        history.replaceState({ view: 'home', params: {} }, '');
       } else if (!state.guard) {
         history.pushState({ view, params }, '');
         state.guard = true;
@@ -97,7 +96,6 @@
   }
 
   window.addEventListener('popstate', () => {
-    if (state.ignorePop) { state.ignorePop = false; return; }
     state.guard = false;
     document.querySelectorAll('.overlay').forEach((o) => o.remove());
     document.body.classList.remove('has-overlay');
@@ -224,7 +222,8 @@
     const q = other(state.me);
     const v = await ui.modal({
       title: `Você está como ${esc(name(state.me))}`,
-      body: '<p>Usando um celular só? Troque de pessoa. Terminou? Saia para ninguém mexer nas suas escolhas.</p>',
+      body: '<p>Usando um celular só? Troque de pessoa. Terminou? Saia para ninguém mexer nas suas escolhas.</p>'
+        + (db.adapter.code ? `<p class="small">Espaço do casal: <b>…${esc(db.adapter.code.slice(-4))}</b><br>Este final precisa ser igual nos dois celulares.</p>` : ''),
       actions: [
         { label: `Trocar para ${name(q)}`, value: 'switch', kind: 'primary' },
         { label: 'Sair', value: 'logout', kind: 'ghost' },
@@ -521,13 +520,13 @@
       </section>
       <section class="panel reveal">
         <h2 class="panel-title">Primeira vez?</h2>
-        <p class="muted small">Crie o espaço do casal aqui. Depois é só mandar o link para o outro celular — ele abre uma vez e pronto.</p>
+        <p class="muted small"><b>Só um de vocês cria.</b> Depois é só mandar o link para o outro celular — ele abre uma vez e pronto. Se os dois criarem, cada um fica num espaço separado.</p>
         <button class="btn btn-primary btn-block" data-act="create">Criar espaço do casal</button>
       </section>
       <form class="panel reveal" id="join-form" autocomplete="off">
         <h2 class="panel-title">Já criaram?</h2>
-        <p class="muted small">Abra o link que o outro mandou — ou cole aqui o código do casal:</p>
-        <input name="code" placeholder="Código do casal" autocapitalize="off" spellcheck="false" aria-label="Código do casal">
+        <p class="muted small">Abra o link que o outro mandou — ou cole aqui o link inteiro (ou o código). No iPhone, o app da Tela de Início pede isso uma vez, mesmo que o Safari já esteja conectado.</p>
+        <input name="code" placeholder="Link ou código do casal" autocapitalize="off" spellcheck="false" aria-label="Código do casal">
         <button class="btn btn-ghost btn-block" type="submit">Entrar</button>
       </form>`,
     actions: {
@@ -669,13 +668,19 @@
 
     if (stage === 'prep') {
       const mine = s.prep[me].ready, theirs = s.prep[q].ready;
+      const picked = s.prep[me].count;
+      const missing = state.remote && !theirs && !(await db.hasPresence(q));
       body = `
         ${roundChip}
+        ${missing ? `<div class="notice reveal" role="status">
+          📡 <b>${esc(name(q))}</b> ainda não entrou neste espaço. Se o outro celular já está jogando, ele ficou em <b>outro espaço</b>. Mande este link e abram o app por ele.
+          <button type="button" class="btn btn-ghost btn-block notice-btn" data-act="share">📤 Enviar link</button>
+        </div>` : ''}
         <section class="panel reveal">
           <h2 class="panel-title"><span class="step-n">1</span>Preparar a sessão</h2>
-          <p class="muted">Cada um adiciona <b>${C.addWhat} suas</b> (se quiser) e escolhe <b>quantos cartões</b> quer ver.${theirs && !mine ? ` <b>${esc(name(q))} já escolheu — falta você!</b>` : ''}</p>
+          <p class="muted">Cada um pode adicionar <b>${C.addWhat}</b> e escolhe <b>quantos cartões</b> quer ver.${theirs && !mine ? ` <b>${esc(name(q))} já escolheu — falta você!</b>` : ''}</p>
           ${people(
-            { to: 'prep', done: mine, status: mine ? 'Pronto · toque para editar' : 'Toque para preparar' },
+            { to: 'prep', done: mine, status: mine ? `Pronto · ${picked} cartões · toque para editar` : (picked == null ? 'Toque para preparar' : `Você escolheu ${picked}, mas falta tocar em <b>Pronto</b>`) },
             { done: theirs, status: theirs ? '✓ Já escolheu' : 'Ainda escolhendo…' },
           )}
         </section>
@@ -880,6 +885,7 @@
       actions: {
         home: () => go('home'),
         me: () => meMenu(),
+        share: () => shareLink(false),
         go: (el) => go(el.dataset.to, { cat, p: me, mode: el.dataset.mode || '' }),
         switch: async () => {
           if (await askPin(q)) { setMe(q); ui.toast(`Agora é ${name(q)}`, { icon: '🔁' }); render({ quiet: true }); }
@@ -912,7 +918,7 @@
       },
       mount(root) {
         if (after) after(root);
-        liveRefresh([`session:${cat}`, `history:${cat}`, 'settings']);
+        liveRefresh([`session:${cat}`, `history:${cat}`, 'settings', 'presence']);
       },
     };
   };
@@ -925,8 +931,14 @@
     const extra = mode === 'extra';
     if ((extra && !s.baseDeck) || (!extra && s.baseDeck)) { go('lobby', { cat }); return null; }
     const { list, map } = await optionsOf(cat);
+    // Quem já tocou em "Pronto" continua pronto enquanto edita: antes, reabrir esta tela
+    // e sair pelo "voltar" do celular desmarcava a pessoa e a partida nunca começava.
     const wasReady = !extra && s.prep[p].ready;
-    if (wasReady) { s.prep[p].ready = false; await db.savePerson(cat, s, p); }   // editando: segura o sorteio
+    /** A sessão já andou (sorteio feito, reset ou nova rodada)? Então não grava por cima. */
+    const movedOn = async () => {
+      const f = await db.getSession(cat);
+      return !f || f.sid !== s.sid || (!extra && !!f.baseDeck);
+    };
     const added = () => (extra ? s.extra[p] : s.prep[p].added);
     const createdNow = new Set();
     let avail = availableIds(list, s).length;
@@ -952,7 +964,7 @@
           <h1 class="display">${extra ? 'Adicionar ao jogo' : 'Preparar a sessão'}</h1>
         </section>
         <section class="panel reveal">
-          <h2 class="panel-title">${extra ? `Quais ${C.addWhat} incluir?` : `Quer adicionar ${C.addWhat} suas?`}</h2>
+          <h2 class="panel-title">${extra ? `Quais ${C.addWhat} incluir?` : `Quer adicionar ${C.addWhat}?`}</h2>
           <p class="muted small">${extra ? 'Elas entram direto como cartões novos.' : 'Opcional. O que você adicionar entra com certeza nos cartões desta sessão.'}${C.adult ? ' O outro não fica sabendo quem sugeriu.' : ''}</p>
           <form class="add-form" id="add-form" autocomplete="off">
             <div class="emoji-row" role="radiogroup" aria-label="Ícone da opção">
@@ -983,7 +995,7 @@
       actions: {
         close: async () => {
           finished = true;
-          if (!extra) { s.prep[p].count = count; s.prep[p].ready = wasReady; await db.savePerson(cat, s, p); }
+          if (!extra && !(await movedOn())) { s.prep[p].count = count; s.prep[p].ready = wasReady; await db.savePerson(cat, s, p); }
           go('lobby', { cat });
         },
         inc: () => setCount(count + 1),
@@ -1012,6 +1024,7 @@
           }
           if (!avail && !added().length) { ui.toast('Adicione pelo menos uma opção para jogar', { icon: '✍️' }); return; }
           finished = true;
+          if (await movedOn()) return go('lobby', { cat });
           s.prep[p].count = Math.max(lim().min, Math.min(lim().max, count));
           s.prep[p].ready = true;
           await db.savePerson(cat, s, p);
@@ -1084,15 +1097,14 @@
           input.focus();
         });
 
-        // se o outro resetar ou abrir nova rodada enquanto você prepara
+        // o outro ficou pronto (sorteio feito), resetou ou abriu nova rodada enquanto você prepara
         const off = db.watch(`session:${cat}:meta`, async () => {
-          if (finished) return;
+          if (finished || !(await movedOn()) || finished) return;
+          finished = true;
           const fresh = await db.getSession(cat);
-          if (!fresh || fresh.sid !== s.sid) {
-            finished = true;
-            ui.toast('A sessão foi reiniciada no outro celular', { icon: '🔁' });
-            go('lobby', { cat });
-          }
+          if (fresh && fresh.sid === s.sid) ui.toast('Os dois estão prontos! Hora do swipe', { icon: '🃏' });
+          else ui.toast('A sessão foi reiniciada no outro celular', { icon: '🔁' });
+          go('lobby', { cat });
         });
         onCleanup(off);
       },
@@ -1725,6 +1737,7 @@
     state.guard = false;
     state.view = 'home';
     state.params = {};
+    if (state.me) db.markPresence(state.me);
     await render();
     if (db.adapter.kind === 'local' && !db.adapter.persistent) {
       setTimeout(() => ui.toast('Seu navegador bloqueou o armazenamento: os dados vão sumir ao fechar a página.', { icon: '⚠️', ms: 6000 }), 900);
@@ -1776,6 +1789,9 @@
     }
     await afterConnect();
   }
+
+  // link do casal aberto com o app já carregado nesta aba: o navegador não recarrega sozinho
+  window.addEventListener('hashchange', () => { if (/[#&]c=[A-Za-z0-9_-]{20,}/.test(location.hash)) location.reload(); });
 
   CB.app = { go, state, render };
   boot();

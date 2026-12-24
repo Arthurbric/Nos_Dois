@@ -22,9 +22,9 @@
     t.className = 'toast';
     t.innerHTML = `${icon ? `<span class="toast-icon">${icon}</span>` : ''}<span>${esc(msg)}</span>`;
     wrap.appendChild(t);
-    if (G()) G().fromTo(t, { y: 24, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(1.6)' });
+    if (G()) G().fromTo(t, { y: -24, opacity: 0, scale: 0.96 }, { y: 0, opacity: 1, scale: 1, duration: 0.35, ease: 'back.out(1.6)' });
     setTimeout(() => {
-      if (G()) G().to(t, { y: 12, opacity: 0, duration: 0.25, onComplete: () => t.remove() });
+      if (G()) G().to(t, { y: -12, opacity: 0, duration: 0.25, onComplete: () => t.remove() });
       else t.remove();
     }, ms);
   }

@@ -269,6 +269,7 @@
       meta: (c) => `session:${c}:meta`,
       person: (c, p) => `session:${c}:${p}`,
       history: (c) => `history:${c}`,
+      presence: (p) => `presence:${p}`,
     };
     const catIds = () => CB.DATA.categories.map((c) => c.id);
     const defaultsOf = (c) => CB.DATA.seed(c).map((o, i) => ({ ...o, order: i }));
@@ -415,6 +416,10 @@
       async resetAllSessions() {
         for (const c of catIds()) if (await A.get(K.meta(c))) await repo.resetSession(c);
       },
+
+      /* ---- Quem já entrou neste espaço (para avisar se os celulares estão em espaços diferentes) ---- */
+      async markPresence(p) { if (A) await A.set(K.presence(p), Date.now()); },
+      async hasPresence(p) { return (await A.get(K.presence(p))) != null; },
 
       /* ---- Histórico de rodadas salvas ---- */
       async getHistory(cat) {
