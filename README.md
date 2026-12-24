@@ -11,15 +11,9 @@ Feito só com HTML, CSS e JavaScript, sem etapa de build. Funciona de dois jeito
 
 ## Usuários e PINs
 
-Já vêm prontos, sem tela de configuração:
+Os usuários já vêm prontos: **Arash**, **Vitória ❤️** e **Outros** (admin).
 
-| Quem | PIN |
-|---|---|
-| **Arash** | `8585` |
-| **Vitória ❤️** | `1001` |
-| **Outros** (admin) | `9090` |
-
-Dá para trocar nomes e PINs em **Outros → Admin → Pessoas e PINs**. ⚠️ No plano grátis do GitHub, o repositório do site é público, então qualquer pessoa consegue ver esses PINs padrão no código. Os dados de vocês continuam protegidos pelo código do casal (veja abaixo), mas o ideal é trocar os PINs logo depois de publicar. Os PINs novos ficam salvos no espaço de vocês, não no código.
+**Os PINs não ficam no código.** No primeiro acesso, cada um cria o seu, e ele fica guardado só no espaço do casal (no Firebase, ou no navegador no modo local). Para trocar: **Outros → Pessoas e PINs**.
 
 Depois de **5 PINs errados**, o teclado bloqueia por 30 segundos.
 
@@ -175,7 +169,7 @@ combinou/
 
 ## Decisões que tomei
 
-- **"Outros" = admin** (PIN 9090). É o único caminho para o admin, como pedido. Quando houver mais usuários, eles podem entrar ali.
+- **"Outros" = admin**. É o único caminho para o admin, como pedido. Quando houver mais usuários, eles podem entrar ali.
 - **Login vale até fechar o app** (fica guardado na aba). Num celular compartilhado, use **Sair** ou **Trocar de pessoa**.
 - **Firebase** como banco. O GitHub Pages só serve arquivos e não guarda dados, e o Firebase tem plano grátis, tempo real e não precisa de servidor próprio.
 - **Código do casal fora do código do site.** O repositório é público, então o código que dá acesso aos dados é criado no app e passado por link.

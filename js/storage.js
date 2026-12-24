@@ -183,7 +183,7 @@
     return {
       usersVersion: USERS_VERSION,
       names: { p1: 'Arash', p2: 'Vitória ❤️' },
-      pins: { p1: '8585', p2: '1001', admin: '9090' },
+      pins: {},   // nunca ficam no código: cada um cria o seu no primeiro acesso e ele fica só no espaço do casal
       batchSize: 10,
     };
   }

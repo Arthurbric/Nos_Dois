@@ -176,17 +176,36 @@
   /* =======================================================================
      Quem é você? (login com PIN)
      ======================================================================= */
-  function askPin(p) {
-    return ui.pin({
-      title: `${name(p)}, digite seu PIN`,
-      subtitle: 'Só você deve ver as próximas telas 👀',
-      expected: state.settings.pins[p],
-      avatar: avatar(p, 'av-lg'),
+  /** Pede o PIN. Se ainda não existe (primeiro acesso), a pessoa cria o dela. */
+  async function askPin(who) {
+    const admin = who === 'admin';
+    const face = admin ? '⚙️' : avatar(who, 'av-lg');
+    state.settings = await db.getSettings();
+    const expected = state.settings.pins[who];
+    if (expected) {
+      return ui.pin({
+        title: admin ? 'PIN do admin' : `${name(who)}, digite seu PIN`,
+        subtitle: admin ? 'Para editar opções, PINs e dados.' : 'Só você deve ver as próximas telas 👀',
+        expected,
+        avatar: face,
+      });
+    }
+    const v = await ui.pin({
+      mode: 'create',
+      title: admin ? 'Crie o PIN do admin' : `${name(who)}, crie seu PIN`,
+      subtitle: 'Primeiro acesso. Quatro números, digitados duas vezes.',
+      avatar: face,
     });
+    if (!v) return false;
+    const now = await db.getSettings();   // relê: o outro celular pode ter criado um PIN agora
+    if (now.pins[who]) { ui.toast('Esse PIN acabou de ser criado no outro celular', { icon: '🔑' }); return false; }
+    if (Object.values(now.pins).includes(v)) { ui.toast('Esse PIN já é de outra pessoa. Escolha outro.', { icon: '🙃' }); return false; }
+    now.pins[who] = v;
+    state.settings = now;
+    await saveSettings();
+    return true;
   }
-  function askAdminPin() {
-    return ui.pin({ title: 'PIN do admin', subtitle: 'Para editar opções, PINs e dados.', expected: state.settings.pins.admin, avatar: '⚙️' });
-  }
+  const askAdminPin = () => askPin('admin');
 
   /** Mostra "Quem é você?" e faz o login. Devolve 'p1', 'p2' ou null. "Outros" abre o admin. */
   async function chooseUser(title = 'Quem é você?') {
@@ -1430,7 +1449,7 @@
         </section>
         <section class="panel danger-zone reveal">
           <h2 class="panel-title">Zona de perigo</h2>
-          <p class="muted small">Apaga opções, sessões, histórico, nomes e PINs${A.kind === 'firebase' ? ' <b>dos dois celulares</b>' : ' deste aparelho'} e volta tudo ao padrão.</p>
+          <p class="muted small">Apaga opções, sessões, histórico, nomes e PINs${A.kind === 'firebase' ? ' <b>dos dois celulares</b>' : ' deste aparelho'}. As listas e os nomes voltam ao padrão, e cada um cria um PIN novo.</p>
           <button class="btn btn-danger btn-block" data-act="wipe">Apagar tudo e recomeçar</button>
         </section>
         <p class="muted small center">Armazenamento: ${esc(A.name)}</p>`;
@@ -1574,7 +1593,7 @@
           ui.toast('Backup exportado', { icon: '⬇' });
         },
         wipe: async () => {
-          const ok = await ui.confirm('Apagar tudo?', `Opções, sessões, histórico, nomes e PINs${A.kind === 'firebase' ? ' dos dois celulares' : ''} voltam ao padrão. Não dá para desfazer.`, { ok: 'Apagar tudo', danger: true });
+          const ok = await ui.confirm('Apagar tudo?', `Opções, sessões, histórico, nomes e PINs${A.kind === 'firebase' ? ' dos dois celulares' : ''} serão apagados. As listas voltam ao padrão e cada um cria um PIN novo. Não dá para desfazer.`, { ok: 'Apagar tudo', danger: true });
           if (!ok) return;
           await db.resetEverything();
           state.settings = await db.getSettings();
